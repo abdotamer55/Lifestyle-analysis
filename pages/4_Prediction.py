@@ -25,17 +25,9 @@ load_css()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-MODEL_PATH = (
-    BASE_DIR
-    / "models"
-    / "linear_regression_model.pkl"
-)
+MODEL_DIR = BASE_DIR / "models"
 
-SCALER_PATH = (
-    BASE_DIR
-    / "models"
-    / "scaler.pkl"
-)
+SCALER_PATH = MODEL_DIR / "scaler.pkl"
 
 
 # =====================================
@@ -43,26 +35,42 @@ SCALER_PATH = (
 # =====================================
 
 @st.cache_resource
-def load_model():
+def load_models():
 
-    model = joblib.load(MODEL_PATH)
+    models = {
+        "Linear Regression":
+        joblib.load(MODEL_DIR / "linear_regression.pkl"),
+        "Decision Tree":
+        joblib.load(MODEL_DIR / "decision_tree.pkl"),
+        "Random Forest":
+        joblib.load(MODEL_DIR / "random_forest.pkl"),
+        "XGBoost":
+        joblib.load(MODEL_DIR / "xgboost.pkl")
+    }
 
     scaler = joblib.load(SCALER_PATH)
 
-    return model, scaler
+    return models, scaler
 
 
 # =====================================
 # Check Model Files
 # =====================================
 
-if not MODEL_PATH.exists():
+required_models = [
+    MODEL_DIR / "linear_regression.pkl",
+    MODEL_DIR / "decision_tree.pkl",
+    MODEL_DIR / "random_forest.pkl",
+    MODEL_DIR / "xgboost.pkl"
+]
 
-    st.error("❌ Model file was not found.")
+for model_file in required_models:
 
-    st.code(str(MODEL_PATH))
+    if not model_file.exists():
 
-    st.stop()
+        st.error(f"❌ Missing model: {model_file.name}")
+
+        st.stop()
 
 
 if not SCALER_PATH.exists():
@@ -74,8 +82,8 @@ if not SCALER_PATH.exists():
     st.stop()
 
 
-# Load model and scaler
-model, scaler = load_model()
+# Load models and scaler
+models, scaler = load_models()
 
 
 # =====================================
@@ -369,16 +377,49 @@ if submitted:
         # Prediction
         # =====================================
 
-        prediction = model.predict(
-            input_scaled
-        )[0]
+        predictions = {
+            "Linear Regression":
+            models["Linear Regression"].predict(input_scaled)[0],
+            "Decision Tree":
+            models["Decision Tree"].predict(input_scaled)[0],
+            "Random Forest":
+            models["Random Forest"].predict(input_scaled)[0],
+            "XGBoost":
+            models["XGBoost"].predict(input_scaled)[0]
+        }
 
+        predictions = {
+            k: max(v, 0)
+            for k, v in predictions.items()
+        }
 
-        # Prevent negative values
-        prediction = max(
-            prediction,
-            0
-        )
+        model_scores = {
+            "Linear Regression": 0.885618,
+            "Decision Tree": 0.800766,
+            "Random Forest": 0.879404,
+            "XGBoost": 0.885666
+        }
+
+        comparison_df = pd.DataFrame({
+            "Model": predictions.keys(),
+            "Prediction": [
+                round(v, 2)
+                for v in predictions.values()
+            ],
+            "Test R²": [
+                model_scores[m]
+                for m in predictions.keys()
+            ]
+        })
+
+        comparison_df = comparison_df.sort_values(
+            "Test R²",
+            ascending=False
+        ).reset_index(drop=True)
+
+        best_model = comparison_df.iloc[0]["Model"]
+        prediction = comparison_df.iloc[0]["Prediction"]
+        best_r2 = comparison_df.iloc[0]["Test R²"]
 
 
         # =====================================
@@ -429,9 +470,29 @@ if submitted:
             )
 
             st.metric(
-                "Model R² Score",
-                "0.886"
+                "Best Model",
+                best_model
             )
+
+            st.metric(
+                "Test R²",
+                f"{best_r2:.6f}"
+            )
+
+
+        st.divider()
+
+        st.subheader("📊 Models Comparison")
+
+        st.dataframe(
+            comparison_df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.bar_chart(
+            comparison_df.set_index("Model")["Prediction"]
+        )
 
 
         # =====================================
@@ -630,7 +691,7 @@ info1, info2, info3 = st.columns(3)
 
 info1.metric(
     "Model",
-    "Linear Regression"
+    "Best Selected Model"
 )
 
 info2.metric(
@@ -655,7 +716,7 @@ st.markdown("""
 
 Insurance Charges Prediction Project<br>
 
-Developed by <b>Abdo Tamer</b> 💻
+Developed by <b>Abdelrhman Tamer</b> 💻
 
 </div>
 """, unsafe_allow_html=True)
